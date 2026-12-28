@@ -63,9 +63,17 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  *  with backoff + Retry-After; never retry a definitive 4xx. */
 async function getJson(path: string): Promise<any> {
   let lastErr: any;
+  let networkFailures = 0;
   for (let attempt = 0; attempt < 6; attempt++) {
     try {
-      const res = await fetch(`${API_URL}${path}`);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4000);
+      let res: Response;
+      try {
+        res = await fetch(`${API_URL}${path}`, { signal: controller.signal });
+      } finally {
+        clearTimeout(timeout);
+      }
       if (res.ok) return await res.json();
       const body = await res.text();
       const err: any = new Error(`HTTP ${res.status}: ${body.slice(0, 120)}`);
@@ -77,6 +85,9 @@ async function getJson(path: string): Promise<any> {
     } catch (e: any) {
       if (e && e.status && e.status !== 429 && e.status < 500) throw e;
       lastErr = e;
+      // A dead connection should surface promptly so the UI can label the
+      // saved data as offline; transient HTTP 5xx/429 above gets more retries.
+      if (!e?.status && ++networkFailures >= 3) throw e;
       await sleep(400 * 2 ** attempt);
     }
   }

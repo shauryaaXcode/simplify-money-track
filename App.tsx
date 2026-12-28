@@ -38,6 +38,7 @@ export default function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
   const [selected, setSelected] = useState<Txn | null>(null);
   const [explainedMonth, setExplainedMonth] = useState<any | null>(null);
@@ -47,6 +48,7 @@ export default function App() {
 
   const runSync = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
+    setSyncing(true);
     try {
       const result = await sync(stateRef.current, setProgress);
       stateRef.current = result;
@@ -55,7 +57,7 @@ export default function App() {
     } catch {
       // Failure never wipes what the user can already see.
       setError(stateRef.current.txns.length ? 'You appear to be offline — showing saved data from the last successful sync.' : 'Could not load transactions yet. Check your connection, then pull to retry.');
-    } finally { setLoading(false); setRefreshing(false); }
+    } finally { setLoading(false); setRefreshing(false); setSyncing(false); }
   }, []);
 
   useEffect(() => {
@@ -144,6 +146,9 @@ export default function App() {
         </ScrollView>
       ) : null}
       {error ? <Text style={styles.error} accessibilityLiveRegion="assertive">{error}</Text> : null}
+      {!error && syncing && txns.length ? (
+        <Text style={styles.syncing} accessibilityLiveRegion="polite">Refreshing… your saved data stays visible.</Text>
+      ) : null}
       {loading && !txns.length ? (
         <View style={styles.center}><ActivityIndicator size="large" /><Text>Loading your history…</Text></View>
       ) : (
@@ -273,6 +278,7 @@ const styles = StyleSheet.create({
   monthChip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 22, backgroundColor: '#eef6f5', borderWidth: 1, borderColor: '#cfe3e0' },
   monthChipText: { color: '#075e57', fontWeight: '600' },
   error: { color: '#b3261e', paddingHorizontal: 16, paddingBottom: 8 },
+  syncing: { color: '#386641', paddingHorizontal: 16, paddingBottom: 8 },
   center: { textAlign: 'center', marginTop: 40, paddingHorizontal: 24, lineHeight: 21, color: '#666' },
   header: { height: SECTION_HEADER_HEIGHT, flexDirection: 'row', alignItems: 'center', backgroundColor: '#f4f4f4', paddingHorizontal: 16, paddingVertical: 10 },
   headerTitle: { fontWeight: '700', fontSize: 16, lineHeight: 20 },
