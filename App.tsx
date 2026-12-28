@@ -1,15 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 // @ts-ignore - plain JS pure logic, shared with Node tests
-import { buildSections, formatDayIST, formatForeign, formatINR, formatTimeIST, searchTxns } from './src/lib/logic';
+import { buildSections, explainTransactions, formatDayIST, formatForeign, formatINR, formatTimeIST, searchTxns } from './src/lib/logic';
 import { Account, loadStored, sync, Txn } from './src/lib/api';
 
 const Row = React.memo(function Row({ t, account, onPress }: { t: Txn; account?: Account; onPress: (t: Txn) => void }) {
   const credit = t.direction === 'credit';
   return (
     <Pressable style={styles.row} onPress={() => onPress(t)} accessibilityRole="button"
-      accessibilityLabel={`${t.merchant}, ${credit ? 'received' : 'paid'} ${formatINR(t.inrMinor ?? t.amountMinor)}`}>
+      accessibilityHint="Opens transaction details"
+      accessibilityLabel={`${t.merchant}, ${credit ? 'received' : 'paid'} ${formatINR(t.inrMinor ?? t.amountMinor)}, ${formatDayIST(t.ts)}, ${account?.nickname || t.accountId}, ${t.category || 'uncategorised'}${t.ownTransfer ? ', transfer between your own accounts, not counted in totals' : ''}${t.status !== 'POSTED' ? `, status ${t.status}` : ''}`}>
       <View style={{ flex: 1 }}>
         <Text style={styles.merchant} numberOfLines={1}>{t.merchant}</Text>
         <Text style={styles.sub}>
@@ -36,6 +37,8 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
   const [selected, setSelected] = useState<Txn | null>(null);
+  const [explainedMonth, setExplainedMonth] = useState<any | null>(null);
+  const listRef = useRef<SectionList<Txn>>(null);
   const stateRef = useRef({ txns: [] as Txn[], accounts: [] as Account[], syncToken: null as string | null, syncedAt: null as number | null });
 
   const runSync = useCallback(async (isRefresh = false) => {
@@ -47,9 +50,9 @@ export default function App() {
       setError(null);
     } catch {
       // Failure never wipes what the user can already see.
-      setError(txns.length ? 'You appear to be offline — showing saved data from the last successful sync.' : 'Could not load transactions yet. Check your connection, then pull to retry.');
+      setError(stateRef.current.txns.length ? 'You appear to be offline — showing saved data from the last successful sync.' : 'Could not load transactions yet. Check your connection, then pull to retry.');
     } finally { setLoading(false); setRefreshing(false); }
-  }, [txns.length]);
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -64,32 +67,71 @@ export default function App() {
   const accountById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
   const sections = useMemo(() => buildSections(searchTxns(txns, query)), [txns, query]);
   const onPress = useCallback((t: Txn) => setSelected(t), []);
+  const explanation = useMemo(
+    () => explainedMonth ? explainTransactions(explainedMonth.data) : null,
+    [explainedMonth],
+  );
+  const jumpToMonth = useCallback((sectionIndex: number) => {
+    listRef.current?.scrollToLocation({ sectionIndex, itemIndex: 0, viewOffset: 0, animated: true });
+  }, []);
+  const renderItem = useCallback(({ item }: { item: Txn }) => (
+    <Row t={item} account={accountById.get(item.accountId)} onPress={onPress} />
+  ), [accountById, onPress]);
+  const renderSectionHeader = useCallback(({ section }: any) => (
+    <View style={styles.header}>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.headerTitle} accessibilityRole="header">{section.label}</Text>
+        <Text style={styles.headerTotals}>Spent {formatINR(section.spendMinor)} · Earned {formatINR(section.incomeMinor)}</Text>
+      </View>
+      <Pressable
+        style={styles.whyButton}
+        onPress={() => setExplainedMonth(section)}
+        accessibilityRole="button"
+        accessibilityLabel={`Why this total for ${section.label}?`}
+        accessibilityHint="Shows what was included and excluded from this month's totals"
+      >
+        <Text style={styles.whyButtonText}>Why?</Text>
+      </Pressable>
+    </View>
+  ), []);
 
   return (
     <View style={styles.container}>
       <StatusBar style="dark" />
-      <Text style={styles.title}>Track</Text>
-      <Text style={styles.meta}>
+      <Text style={styles.title} accessibilityRole="header">Track</Text>
+      <Text style={styles.meta} accessibilityLiveRegion="polite">
         {txns.length.toLocaleString('en-IN')} transactions
         {syncedAt ? ` · last synced ${formatDayIST(syncedAt)}, ${formatTimeIST(syncedAt)} IST` : ''}
         {loading && progress ? ` · loading ${progress.toLocaleString('en-IN')}…` : ''}
       </Text>
-      <TextInput style={styles.search} placeholder="Search merchant or category" value={query}
-        onChangeText={setQuery} autoCorrect={false} clearButtonMode="while-editing" />
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <TextInput style={styles.search} placeholder="Search merchant, category or amount" value={query}
+        onChangeText={setQuery} autoCorrect={false} clearButtonMode="while-editing"
+        accessibilityLabel="Search transactions"
+        accessibilityHint="Search by merchant, category or amount" />
+      {sections.length > 1 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.monthRail}
+          contentContainerStyle={styles.monthRailContent} accessibilityLabel="Jump to month">
+          {sections.map((section: any, index: number) => (
+            <Pressable key={section.month} style={styles.monthChip} onPress={() => jumpToMonth(index)}
+              accessibilityRole="button" accessibilityLabel={`Jump to ${section.label}`}>
+              <Text style={styles.monthChipText}>{section.label.replace(' 20', " '")}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
+      {error ? <Text style={styles.error} accessibilityLiveRegion="assertive">{error}</Text> : null}
       {loading && !txns.length ? (
         <View style={styles.center}><ActivityIndicator size="large" /><Text>Loading your history…</Text></View>
       ) : (
         <SectionList
+          ref={listRef}
           sections={sections}
           keyExtractor={(t: Txn) => t.id}
-          renderItem={({ item }: { item: Txn }) => <Row t={item} account={accountById.get(item.accountId)} onPress={onPress} />}
-          renderSectionHeader={({ section }: any) => (
-            <View style={styles.header}>
-              <Text style={styles.headerTitle}>{section.label}</Text>
-              <Text style={styles.headerTotals}>Spent {formatINR(section.spendMinor)} · Earned {formatINR(section.incomeMinor)}</Text>
-            </View>
-          )}
+          renderItem={renderItem}
+          renderSectionHeader={renderSectionHeader}
+          onScrollToIndexFailed={({ index }) => {
+            setTimeout(() => listRef.current?.scrollToLocation({ sectionIndex: index, itemIndex: 0, animated: true }), 100);
+          }}
           stickySectionHeadersEnabled
           initialNumToRender={20} maxToRenderPerBatch={20} windowSize={11} removeClippedSubviews
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => runSync(true)} />}
@@ -105,8 +147,10 @@ export default function App() {
       <Modal visible={!!selected} animationType="slide" onRequestClose={() => setSelected(null)}>
         {selected && (
           <View style={styles.detail}>
-            <Pressable onPress={() => setSelected(null)}><Text style={styles.close}>✕ Close</Text></Pressable>
-            <Text style={styles.detailMerchant}>{selected.merchant}</Text>
+            <Pressable onPress={() => setSelected(null)} accessibilityRole="button" accessibilityLabel="Close transaction details">
+              <Text style={styles.close}>✕ Close</Text>
+            </Pressable>
+            <Text style={styles.detailMerchant} accessibilityRole="header">{selected.merchant}</Text>
             <Text style={[styles.detailAmount, selected.direction === 'credit' ? styles.credit : styles.debit]}>
               {selected.direction === 'credit' ? '+' : '-'}{formatINR(selected.inrMinor ?? selected.amountMinor)}
             </Text>
@@ -125,6 +169,38 @@ export default function App() {
           </View>
         )}
       </Modal>
+      <Modal visible={!!explainedMonth} animationType="slide" onRequestClose={() => setExplainedMonth(null)}>
+        {explainedMonth && explanation && (
+          <ScrollView style={styles.detail} contentContainerStyle={styles.explainContent}>
+            <Pressable onPress={() => setExplainedMonth(null)} accessibilityRole="button" accessibilityLabel="Close total explanation">
+              <Text style={styles.close}>✕ Close</Text>
+            </Pressable>
+            <Text style={styles.detailMerchant} accessibilityRole="header">Why this total?</Text>
+            <Text style={styles.explainMonth}>{explainedMonth.label}{query.trim() ? ` · filtered by “${query.trim()}”` : ''}</Text>
+            <Text style={styles.explainIntro}>
+              Spent {formatINR(explanation.spendMinor)} from {explanation.spendCount} posted debit{explanation.spendCount === 1 ? '' : 's'}.
+              Earned {formatINR(explanation.incomeMinor)} from {explanation.incomeCount} posted credit{explanation.incomeCount === 1 ? '' : 's'}.
+            </Text>
+            {[
+              ['Included in Spent', `${explanation.spendCount} transactions · ${formatINR(explanation.spendMinor)}`],
+              ['Included in Earned', `${explanation.incomeCount} transactions · ${formatINR(explanation.incomeMinor)}`],
+              ['Refunds counted as Earned', explanation.refundCount ? `${explanation.refundCount} · ${formatINR(explanation.refundMinor)}` : 'None in this view'],
+              ['Own-account transfers excluded', explanation.ownTransferCount ? `${explanation.ownTransferCount} · ${formatINR(explanation.ownTransferMinor)} moved, neither spent nor earned` : 'None in this view'],
+              ['Pending excluded for now', explanation.pendingCount ? `${explanation.pendingCount} · ${formatINR(explanation.pendingMinor)} shown in the list, not totalled until posted` : 'None in this view'],
+              ['Foreign-currency rows', explanation.foreignCount ? `${explanation.foreignCount} converted using the INR value supplied by the API` : 'None in this view'],
+              ['Missing exchange rate', explanation.missingFxCount ? `${explanation.missingFxCount} excluded rather than inventing a rate` : 'None'],
+              ['Freshness', syncedAt ? `Last synced ${formatDayIST(syncedAt)}, ${formatTimeIST(syncedAt)} IST` : 'Not synced yet'],
+            ].map(([k, v]) => (
+              <View key={k} style={styles.detailRow} accessible accessibilityLabel={`${k}: ${v}`}>
+                <Text style={styles.detailKey}>{k}</Text><Text style={{ flex: 1 }}>{v}</Text>
+              </View>
+            ))}
+            <Text style={styles.explainNote}>
+              Totals are calculated from transactions in India time, in exact paise. The summary endpoint is not trusted when it disagrees with the transaction list.
+            </Text>
+          </ScrollView>
+        )}
+      </Modal>
     </View>
   );
 }
@@ -133,13 +209,19 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff', paddingTop: 56 },
   title: { fontSize: 28, fontWeight: '700', paddingHorizontal: 16 },
   meta: { color: '#666', paddingHorizontal: 16, marginVertical: 4 },
-  search: { margin: 16, marginTop: 8, borderWidth: 1, borderColor: '#ddd', borderRadius: 10, padding: 12, fontSize: 16 },
+  search: { margin: 16, marginTop: 8, marginBottom: 8, borderWidth: 1, borderColor: '#ddd', borderRadius: 10, padding: 12, fontSize: 16 },
+  monthRail: { flexGrow: 0, marginBottom: 8 },
+  monthRailContent: { paddingHorizontal: 16, gap: 8 },
+  monthChip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 22, backgroundColor: '#eef6f5', borderWidth: 1, borderColor: '#cfe3e0' },
+  monthChipText: { color: '#075e57', fontWeight: '600' },
   error: { color: '#b3261e', paddingHorizontal: 16, paddingBottom: 8 },
   center: { textAlign: 'center', marginTop: 40, paddingHorizontal: 24, lineHeight: 21, color: '#666' },
-  header: { backgroundColor: '#f4f4f4', paddingHorizontal: 16, paddingVertical: 10 },
+  header: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f4f4f4', paddingHorizontal: 16, paddingVertical: 10 },
   headerTitle: { fontWeight: '700', fontSize: 16 },
   headerTotals: { color: '#555', marginTop: 2 },
-  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#eee' },
+  whyButton: { minWidth: 52, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 22, backgroundColor: '#fff3c4', borderWidth: 1, borderColor: '#e3b505' },
+  whyButtonText: { color: '#6b4e00', fontWeight: '700' },
+  row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#eee' },
   merchant: { fontSize: 15, fontWeight: '500' },
   sub: { color: '#777', fontSize: 12, marginTop: 2 },
   amount: { fontSize: 15, fontWeight: '600' },
@@ -151,4 +233,8 @@ const styles = StyleSheet.create({
   detailAmount: { fontSize: 28, fontWeight: '700', marginVertical: 12 },
   detailRow: { flexDirection: 'row', paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#eee' },
   detailKey: { width: 130, color: '#666' },
+  explainContent: { paddingBottom: 48 },
+  explainMonth: { color: '#075e57', fontSize: 17, fontWeight: '700', marginTop: 6 },
+  explainIntro: { fontSize: 16, lineHeight: 23, marginVertical: 16 },
+  explainNote: { color: '#555', lineHeight: 21, marginTop: 18 },
 });

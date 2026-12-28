@@ -150,6 +150,51 @@ function buildSections(txns) {
   }));
 }
 
+/**
+ * Explain exactly how a displayed month total was formed. This powers the
+ * "Why this total?" sheet: finance users should be able to audit a number,
+ * not just trust it.
+ */
+function explainTransactions(txns) {
+  const out = {
+    spendMinor: 0, incomeMinor: 0,
+    spendCount: 0, incomeCount: 0,
+    ownTransferCount: 0, ownTransferMinor: 0,
+    pendingCount: 0, pendingMinor: 0,
+    missingFxCount: 0, foreignCount: 0, refundCount: 0, refundMinor: 0,
+  };
+  for (const t of txns) {
+    const inr = t.inrMinor;
+    if (t.ownTransfer) {
+      out.ownTransferCount += 1;
+      if (inr != null) out.ownTransferMinor += inr;
+      continue;
+    }
+    if (!COUNTED.has(t.status)) {
+      out.pendingCount += 1;
+      if (inr != null) out.pendingMinor += inr;
+      continue;
+    }
+    if (inr == null) {
+      out.missingFxCount += 1;
+      continue;
+    }
+    if (t.currency !== 'INR') out.foreignCount += 1;
+    if (t.direction === 'debit') {
+      out.spendMinor += inr;
+      out.spendCount += 1;
+    } else {
+      out.incomeMinor += inr;
+      out.incomeCount += 1;
+      if (String(t.category || '').toUpperCase().includes('REFUND')) {
+        out.refundCount += 1;
+        out.refundMinor += inr;
+      }
+    }
+  }
+  return out;
+}
+
 function searchTxns(txns, query) {
   const q = String(query || '').trim().toLowerCase();
   if (!q) return txns;
@@ -159,4 +204,4 @@ function searchTxns(txns, query) {
     String(Math.round((t.inrMinor ?? t.amountMinor) / 100)) === q.replace(/[₹,]/g, ''));
 }
 
-module.exports = { monthKeyIST, monthLabel, formatDayIST, formatTimeIST, formatINR, formatForeign, decimalStringToMinor, normalize, mergeInto, monthTotals, buildSections, searchTxns };
+module.exports = { monthKeyIST, monthLabel, formatDayIST, formatTimeIST, formatINR, formatForeign, decimalStringToMinor, normalize, mergeInto, monthTotals, buildSections, explainTransactions, searchTxns };

@@ -76,3 +76,25 @@ test('search by merchant and category, case-insensitive', () => {
   assert.strictEqual(L.searchTxns([a, b], 'groceries').length, 1);
   assert.strictEqual(L.searchTxns([a, b], '').length, 2);
 });
+
+test('Why this total explains inclusions and exclusions exactly', () => {
+  const rows = [
+    L.normalize(modern({ id: 'spend', amount_minor: 10000 })),
+    L.normalize(modern({ id: 'salary', direction: 'credit', category: 'SALARY', amount_minor: 500000 })),
+    L.normalize(modern({ id: 'refund', direction: 'credit', category: 'REFUND', amount_minor: 2500 })),
+    L.normalize(modern({ id: 'own', category: 'TRANSFER', amount_minor: 70000 })),
+    L.normalize(modern({ id: 'pending', status: 'PENDING', amount_minor: 3000 })),
+    L.normalize(modern({ id: 'usd', currency: 'USD', amount_minor: 1000, fx: { inr_minor: 86661 } })),
+    L.normalize(modern({ id: 'nofx', currency: 'USD', amount_minor: 1000 })),
+  ];
+  const why = L.explainTransactions(rows);
+  assert.strictEqual(why.spendMinor, 96661);
+  assert.strictEqual(why.incomeMinor, 502500);
+  assert.strictEqual(why.spendCount, 2);
+  assert.strictEqual(why.incomeCount, 2);
+  assert.strictEqual(why.ownTransferCount, 1);
+  assert.strictEqual(why.pendingCount, 1);
+  assert.strictEqual(why.foreignCount, 1);
+  assert.strictEqual(why.missingFxCount, 1);
+  assert.strictEqual(why.refundMinor, 2500);
+});
