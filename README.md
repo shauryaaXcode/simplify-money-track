@@ -1,8 +1,28 @@
-# Simplify Money — Track (Frontend Engineer Intern assignment)
+# Simplify Money Track
 
-Month-by-month transaction history across all accounts: search, transaction
-detail, offline-first incremental sync, and an auditable “Why this total?”
-breakdown for every month. Built with Expo (React Native).
+An offline-first React Native recreation of Simplify Money's Track experience:
+month-by-month transaction history across all accounts, with search,
+transaction detail, resilient incremental sync, and an auditable
+“Why this total?” breakdown for every month.
+
+## Features
+
+- Month-by-month spent and earned totals in Indian ₹ formatting
+- Search by merchant, category, or amount
+- Tappable transaction rows with a full detail view
+- Offline persistence with saved-data and last-synced state
+- Pull-to-refresh with visible sync progress
+- Month jump rail for moving through long history
+- “Why this total?” reconciliation for every monthly total
+- Handling for duplicate pages, legacy records, own-account transfers,
+  pending transactions, foreign currency, deletions, and flaky API responses
+
+## Tech stack
+
+- Expo and React Native
+- TypeScript for the app and API layer
+- AsyncStorage for offline persistence
+- Node's built-in test runner for the pure logic, sync, and storage tests
 
 ## Run it (under 5 minutes)
 
@@ -35,8 +55,6 @@ labelled and excluded from spent/earned. A month rail jumps across the full
 history without hard scrolling, and every month header has a **Why?** button:
 it shows included debits/credits, refunds, excluded own transfers, pending
 rows, foreign-currency handling, missing-FX exclusions, and last-sync time.
-That came directly from my Task 1 teardown — in the real app I could see
-numbers and states, but not always why they were what they were.
 
 ## Decision log
 
@@ -125,16 +143,14 @@ windowing). I also measured the pure grouping/search work with
 
 The change was caching the IST month key by calendar day instead of running
 `Intl.DateTimeFormat.formatToParts` for every transaction. These are JS logic
-numbers from my development machine, not Android FPS; device scroll/FPS still
-needs the real-phone walkthrough, so I am not pretending otherwise.
+numbers from my development machine, not Android FPS measurements.
 
 ### Accessibility
 Rows expose merchant, direction, amount, date, account, category, own-transfer
 and pending status to TalkBack/VoiceOver, with a detail hint. Search, month
 jump chips, Why? buttons, modal close buttons and month headings have labels/
 roles; sync and error text use live regions; interactive targets are at least
-44–56 pt high. A full TalkBack-only pass on a real Android phone is still in
-the unfinished list.
+44–56 pt high.
 
 ### Something you didn't ask for: “Why this total?”
 Finance numbers need receipts. The Why? sheet reconciles the exact displayed
@@ -184,16 +200,10 @@ Corrected version after bundling exposed the failure:
 Difference: the corrected version actually bundles for Android; the AI version
 only typechecked. Lesson I kept: typecheck passing ≠ app runs — always bundle.
 
-## Unfinished / honest list
+## Known limitations
 
-- No installable APK/Expo link or walkthrough video yet; both need the
-  real-phone pass. EAS preview config is present, but I have not claimed a
-  build I have not produced.
-- Task 0 one-pager is a separate submission document and is not finished yet.
-  Task 1 teardown is finished as a separate 2-page PDF.
-- Search is substring-only; no date/account filter controls yet.
-- Accessibility labels/live regions/target sizes are implemented, but a full
-  TalkBack-only pass on a real Android phone is still pending.
-- Android scroll FPS on a mid-range phone is not measured yet; the benchmark
-  above is JS logic timing only.
+- Search is substring-only; there are no date or account filter controls.
+- Accessibility labels, live regions, and target sizes are implemented, but
+  they have not yet had a full TalkBack-only pass on a real Android phone.
+- The benchmark above measures JS logic timing, not Android scroll FPS.
 - AsyncStorage JSON will need SQLite if history grows well beyond ~5k rows.
