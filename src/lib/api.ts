@@ -2,6 +2,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 // @ts-ignore - plain JS pure logic, shared with Node tests
 import { mergeInto } from './logic';
+// @ts-ignore - plain JS pure logic, shared with Node tests
+import { chooseStored, encodeStored } from './storage';
+// @ts-ignore - plain JS pure logic, shared with Node tests
+import { createSyncEngine } from './sync';
 
 export type Txn = {
   id: string; accountId: string; ts: number; direction: 'debit' | 'credit';
@@ -16,18 +20,41 @@ export const API_URL =
   process.env.EXPO_PUBLIC_API_URL ||
   (Platform.OS === 'android' ? 'http://10.0.2.2:4010' : 'http://localhost:4010');
 
-const STORE_KEY = 'track.v1';
-type Stored = { txns: Txn[]; accounts: Account[]; syncToken: string | null; syncedAt: number | null };
+const LEGACY_STORE_KEY = 'track.v1';
+const STORE_KEYS = ['track.v2.slot0', 'track.v2.slot1'];
+type Stored = {
+  txns: Txn[]; accounts: Account[]; syncToken: string | null; syncedAt: number | null;
+  generation?: number;
+};
+
+let activeSlot = -1;
+let activeGeneration = 0;
 
 export async function loadStored(): Promise<Stored> {
   try {
-    const raw = await AsyncStorage.getItem(STORE_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch { /* corrupt cache -> start empty, sync will refill */ }
-  return { txns: [], accounts: [], syncToken: null, syncedAt: null };
+    const pairs = await AsyncStorage.multiGet([...STORE_KEYS, LEGACY_STORE_KEY]);
+    const chosen = chooseStored(pairs.map(([, value]) => value));
+    if (chosen) {
+      activeSlot = chosen.slot < STORE_KEYS.length ? chosen.slot : -1;
+      activeGeneration = chosen.generation;
+      return { ...chosen.data, generation: chosen.generation };
+    }
+  } catch { /* unreadable cache -> start empty, sync will refill */ }
+  activeSlot = -1;
+  activeGeneration = 0;
+  return { txns: [], accounts: [], syncToken: null, syncedAt: null, generation: 0 };
 }
-async function saveStored(s: Stored) {
-  await AsyncStorage.setItem(STORE_KEY, JSON.stringify(s));
+
+async function saveStored(s: Stored): Promise<Stored> {
+  const generation = Math.max(activeGeneration, s.generation || 0) + 1;
+  const nextSlot = activeSlot === 0 ? 1 : 0;
+  const next = { ...s, generation };
+  // Write only the inactive slot. If the app is killed during this write,
+  // the previous slot remains complete and wins on next launch.
+  await AsyncStorage.setItem(STORE_KEYS[nextSlot], encodeStored(next, generation));
+  activeSlot = nextSlot;
+  activeGeneration = generation;
+  return next;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -56,28 +83,12 @@ async function getJson(path: string): Promise<any> {
   throw lastErr || new Error('Network unavailable');
 }
 
-async function pageAll(pathBase: string, onPage?: (items: any[]) => void) {
-  let cursor: string | null = null;
-  let syncToken: string | null = null;
-  const all: any[] = [];
-  do {
-    const sep = pathBase.includes('?') ? '&' : '?';
-    const page = await getJson(`${pathBase}${cursor ? `${sep}cursor=${encodeURIComponent(cursor)}` : ''}`);
-    const items = Array.isArray(page.items) ? page.items : [];
-    all.push(...items);
-    onPage?.(items);
-    cursor = page.next_cursor || null;
-    if (page.sync_token) syncToken = page.sync_token;
-  } while (cursor);
-  return { items: all, syncToken };
-}
-
 export type SyncResult = Stored & { mode: 'full' | 'incremental' };
 
-let inFlight: Promise<SyncResult> | null = null;
+const engine = createSyncEngine({ getJson, saveStored, mergeInto });
 
 /**
- * Sync strategy:
+ * Sync strategy (implemented in sync.js so it is unit-testable):
  * - Have a sync_token -> incremental /changes (updates + tombstones).
  * - Token rejected (410 sync_token_expired) or no token -> full sync.
  * - Full sync builds a NEW map and only replaces stored data after every
@@ -87,40 +98,5 @@ let inFlight: Promise<SyncResult> | null = null;
  * - Concurrent calls share one in-flight sync.
  */
 export function sync(current: Stored, onProgress?: (count: number) => void): Promise<SyncResult> {
-  if (inFlight) return inFlight;
-  inFlight = (async (): Promise<SyncResult> => {
-    const accountsPage = await getJson('/v1/accounts').catch(() => null);
-    const accounts: Account[] = accountsPage?.items?.length ? accountsPage.items : current.accounts;
-
-    if (current.syncToken && current.txns.length) {
-      try {
-        const { items, syncToken } = await pageAll(
-          `/v1/transactions/changes?since=${encodeURIComponent(current.syncToken)}`);
-        const map = mergeInto(new Map(current.txns.map((t) => [t.id, t])), items);
-        const next: Stored = { txns: [...map.values()], accounts, syncToken: syncToken || current.syncToken, syncedAt: Date.now() };
-        await saveStored(next);
-        return { ...next, mode: 'incremental' };
-      } catch (e: any) {
-        if (e?.status !== 410) throw e; // real failure: keep old data, surface error
-        // 410: token expired -> fall through to full sync
-      }
-    }
-
-    let map = new Map<string, Txn>();
-    const { syncToken } = await pageAll('/v1/transactions?limit=100', (items) => {
-      map = mergeInto(map, items);
-      onProgress?.(map.size);
-    });
-    // Apply changes since the snapshot token so updates/deletions land too.
-    let finalToken = syncToken;
-    if (syncToken) {
-      const ch = await pageAll(`/v1/transactions/changes?since=${encodeURIComponent(syncToken)}`);
-      map = mergeInto(map, ch.items);
-      finalToken = ch.syncToken || syncToken;
-    }
-    const next: Stored = { txns: [...map.values()], accounts, syncToken: finalToken, syncedAt: Date.now() };
-    await saveStored(next);
-    return { ...next, mode: 'full' };
-  })().finally(() => { inFlight = null; });
-  return inFlight;
+  return engine.sync(current, onProgress);
 }

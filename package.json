@@ -6,7 +6,7 @@
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
-    "test": "node --test __tests__/logic.test.js",
+    "test": "node --test __tests__/*.test.js",
     "verify": "node scripts/verify-sync.js",
     "typecheck": "tsc --noEmit"
   },
