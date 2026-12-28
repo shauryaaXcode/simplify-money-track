@@ -21,6 +21,7 @@ const Row = React.memo(function Row({ t, account, onPress }: { t: Txn; account?:
       <Text style={[styles.amount, credit ? styles.credit : styles.debit]}>
         {credit ? '+' : '-'}{formatINR(t.inrMinor ?? t.amountMinor)}
       </Text>
+      <Text style={styles.chevron}>›</Text>
     </Pressable>
   );
 });
@@ -46,7 +47,7 @@ export default function App() {
       setError(null);
     } catch {
       // Failure never wipes what the user can already see.
-      setError(txns.length ? 'Could not refresh — showing saved data.' : 'Could not load. Check the mock server is running, then pull to retry.');
+      setError(txns.length ? 'You appear to be offline — showing saved data from the last successful sync.' : 'Could not load transactions yet. Check your connection, then pull to retry.');
     } finally { setLoading(false); setRefreshing(false); }
   }, [txns.length]);
 
@@ -70,7 +71,7 @@ export default function App() {
       <Text style={styles.title}>Track</Text>
       <Text style={styles.meta}>
         {txns.length.toLocaleString('en-IN')} transactions
-        {syncedAt ? ` · synced ${formatTimeIST(syncedAt)}` : ''}
+        {syncedAt ? ` · last synced ${formatDayIST(syncedAt)}, ${formatTimeIST(syncedAt)} IST` : ''}
         {loading && progress ? ` · loading ${progress.toLocaleString('en-IN')}…` : ''}
       </Text>
       <TextInput style={styles.search} placeholder="Search merchant or category" value={query}
@@ -92,7 +93,13 @@ export default function App() {
           stickySectionHeadersEnabled
           initialNumToRender={20} maxToRenderPerBatch={20} windowSize={11} removeClippedSubviews
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => runSync(true)} />}
-          ListEmptyComponent={<Text style={styles.center}>No transactions match “{query}”.</Text>}
+          ListEmptyComponent={(
+            <Text style={styles.center}>
+              {query.trim()
+                ? `No transactions match “${query.trim()}”.`
+                : 'No transaction data is available yet. Pull down to refresh; this does not mean you spent ₹0.'}
+            </Text>
+          )}
         />
       )}
       <Modal visible={!!selected} animationType="slide" onRequestClose={() => setSelected(null)}>
@@ -128,7 +135,7 @@ const styles = StyleSheet.create({
   meta: { color: '#666', paddingHorizontal: 16, marginVertical: 4 },
   search: { margin: 16, marginTop: 8, borderWidth: 1, borderColor: '#ddd', borderRadius: 10, padding: 12, fontSize: 16 },
   error: { color: '#b3261e', paddingHorizontal: 16, paddingBottom: 8 },
-  center: { textAlign: 'center', marginTop: 40, color: '#666' },
+  center: { textAlign: 'center', marginTop: 40, paddingHorizontal: 24, lineHeight: 21, color: '#666' },
   header: { backgroundColor: '#f4f4f4', paddingHorizontal: 16, paddingVertical: 10 },
   headerTitle: { fontWeight: '700', fontSize: 16 },
   headerTotals: { color: '#555', marginTop: 2 },
@@ -136,6 +143,7 @@ const styles = StyleSheet.create({
   merchant: { fontSize: 15, fontWeight: '500' },
   sub: { color: '#777', fontSize: 12, marginTop: 2 },
   amount: { fontSize: 15, fontWeight: '600' },
+  chevron: { color: '#999', fontSize: 22, marginLeft: 8 },
   debit: { color: '#b3261e' }, credit: { color: '#1e7d32' },
   detail: { flex: 1, padding: 24, paddingTop: 64 },
   close: { fontSize: 16, color: '#1565c0', marginBottom: 24 },
