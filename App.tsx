@@ -5,6 +5,9 @@ import { StatusBar } from 'expo-status-bar';
 import { buildSections, explainTransactions, formatDayIST, formatForeign, formatINR, formatTimeIST, searchTxns } from './src/lib/logic';
 import { Account, loadStored, sync, Txn } from './src/lib/api';
 
+const SECTION_HEADER_HEIGHT = 64;
+const TRANSACTION_ROW_HEIGHT = 68;
+
 const Row = React.memo(function Row({ t, account, onPress }: { t: Txn; account?: Account; onPress: (t: Txn) => void }) {
   const credit = t.direction === 'credit';
   return (
@@ -39,6 +42,7 @@ export default function App() {
   const [selected, setSelected] = useState<Txn | null>(null);
   const [explainedMonth, setExplainedMonth] = useState<any | null>(null);
   const listRef = useRef<SectionList<Txn>>(null);
+  const pendingJumpRef = useRef<number | null>(null);
   const stateRef = useRef({ txns: [] as Txn[], accounts: [] as Account[], syncToken: null as string | null, syncedAt: null as number | null });
 
   const runSync = useCallback(async (isRefresh = false) => {
@@ -72,7 +76,27 @@ export default function App() {
     [explainedMonth],
   );
   const jumpToMonth = useCallback((sectionIndex: number) => {
-    listRef.current?.scrollToLocation({ sectionIndex, itemIndex: 0, viewOffset: 0, animated: true });
+    pendingJumpRef.current = sectionIndex;
+    listRef.current?.scrollToLocation({ sectionIndex, itemIndex: 0, viewOffset: 0, animated: false });
+  }, []);
+  const getItemLayout = useCallback((data: any, index: number) => {
+    let offset = 0;
+    let cursor = 0;
+    for (const section of data || []) {
+      if (index === cursor) return { length: SECTION_HEADER_HEIGHT, offset, index };
+      offset += SECTION_HEADER_HEIGHT;
+      cursor += 1;
+      if (index < cursor + section.data.length) {
+        return {
+          length: TRANSACTION_ROW_HEIGHT,
+          offset: offset + (index - cursor) * TRANSACTION_ROW_HEIGHT,
+          index,
+        };
+      }
+      offset += section.data.length * TRANSACTION_ROW_HEIGHT;
+      cursor += section.data.length;
+    }
+    return { length: TRANSACTION_ROW_HEIGHT, offset, index };
   }, []);
   const renderItem = useCallback(({ item }: { item: Txn }) => (
     <Row t={item} account={accountById.get(item.accountId)} onPress={onPress} />
@@ -129,8 +153,13 @@ export default function App() {
           keyExtractor={(t: Txn) => t.id}
           renderItem={renderItem}
           renderSectionHeader={renderSectionHeader}
-          onScrollToIndexFailed={({ index }) => {
-            setTimeout(() => listRef.current?.scrollToLocation({ sectionIndex: index, itemIndex: 0, animated: true }), 100);
+          getItemLayout={getItemLayout}
+          onScrollToIndexFailed={({ index, averageItemLength }) => {
+            const sectionIndex = pendingJumpRef.current;
+            (listRef.current as any)?.scrollToOffset({ offset: index * averageItemLength, animated: false });
+            if (sectionIndex != null) {
+              setTimeout(() => listRef.current?.scrollToLocation({ sectionIndex, itemIndex: 0, animated: false }), 100);
+            }
           }}
           stickySectionHeadersEnabled
           initialNumToRender={20} maxToRenderPerBatch={20} windowSize={11} removeClippedSubviews
@@ -245,14 +274,14 @@ const styles = StyleSheet.create({
   monthChipText: { color: '#075e57', fontWeight: '600' },
   error: { color: '#b3261e', paddingHorizontal: 16, paddingBottom: 8 },
   center: { textAlign: 'center', marginTop: 40, paddingHorizontal: 24, lineHeight: 21, color: '#666' },
-  header: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f4f4f4', paddingHorizontal: 16, paddingVertical: 10 },
-  headerTitle: { fontWeight: '700', fontSize: 16 },
-  headerTotals: { color: '#555', marginTop: 2 },
+  header: { height: SECTION_HEADER_HEIGHT, flexDirection: 'row', alignItems: 'center', backgroundColor: '#f4f4f4', paddingHorizontal: 16, paddingVertical: 10 },
+  headerTitle: { fontWeight: '700', fontSize: 16, lineHeight: 20 },
+  headerTotals: { color: '#555', marginTop: 2, lineHeight: 18 },
   whyButton: { minWidth: 52, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 22, backgroundColor: '#fff3c4', borderWidth: 1, borderColor: '#e3b505' },
   whyButtonText: { color: '#6b4e00', fontWeight: '700' },
-  row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#eee' },
-  merchant: { fontSize: 15, fontWeight: '500' },
-  sub: { color: '#777', fontSize: 12, marginTop: 2 },
+  row: { height: TRANSACTION_ROW_HEIGHT, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#eee' },
+  merchant: { fontSize: 15, lineHeight: 20, fontWeight: '500' },
+  sub: { color: '#777', fontSize: 12, lineHeight: 16, marginTop: 2 },
   amount: { fontSize: 15, fontWeight: '600' },
   chevron: { color: '#999', fontSize: 22, marginLeft: 8 },
   debit: { color: '#b3261e' }, credit: { color: '#1e7d32' },
