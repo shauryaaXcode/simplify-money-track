@@ -15,7 +15,20 @@
       "bundleIdentifier": "in.simplifymoney.track.assignment"
     },
     "plugins": [
-      "expo-asset"
-    ]
+      "expo-asset",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "da2c992e-a670-420b-83e9-19f627ad4fce"
+      }
+    }
   }
 }
