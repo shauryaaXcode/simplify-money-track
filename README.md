@@ -13,7 +13,7 @@ transaction detail, resilient incremental sync, and an auditable
 - Offline persistence with saved-data and last-synced state
 - Pull-to-refresh with visible sync progress
 - Month jump rail for moving through long history
-- “Why this total?” reconciliation for every monthly total
+- “Why this total?” category breakdown and reconciliation for every monthly total
 - Handling for duplicate pages, legacy records, own-account transfers,
   pending transactions, foreign currency, deletions, and flaky API responses
 
@@ -53,8 +53,9 @@ Pull-to-refresh runs the same incremental sync. Search filters merchant /
 category / amount. Tapping a row opens full detail. Own-account transfers are
 labelled and excluded from spent/earned. A month rail jumps across the full
 history without hard scrolling, and every month header has a **Why?** button:
-it shows included debits/credits, refunds, excluded own transfers, pending
-rows, foreign-currency handling, missing-FX exclusions, and last-sync time.
+it shows where the spend went by category, then reconciles included
+debits/credits, refunds, excluded own transfers, pending rows,
+foreign-currency handling, missing-FX exclusions, and last-sync time.
 
 ## Decision log
 
@@ -153,9 +154,10 @@ roles; sync and error text use live regions; interactive targets are at least
 44–56 pt high.
 
 ### Something you didn't ask for: “Why this total?”
-Finance numbers need receipts. The Why? sheet reconciles the exact displayed
-total and names every exclusion. It also turns hidden-data surprises into
-visible product behaviour instead of silent arithmetic.
+Finance numbers need receipts. The Why? sheet first shows where the month's
+spend went by category, then reconciles the exact displayed total and names
+every exclusion. It also turns hidden-data surprises into visible product
+behaviour instead of silent arithmetic.
 
 ## AI disclosure
 

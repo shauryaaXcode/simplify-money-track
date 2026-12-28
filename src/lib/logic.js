@@ -171,7 +171,9 @@ function explainTransactions(txns) {
     ownTransferCount: 0, ownTransferMinor: 0,
     pendingCount: 0, pendingMinor: 0,
     missingFxCount: 0, foreignCount: 0, refundCount: 0, refundMinor: 0,
+    spendCategories: [],
   };
+  const categories = new Map();
   for (const t of txns) {
     const inr = t.inrMinor;
     if (t.ownTransfer) {
@@ -192,6 +194,11 @@ function explainTransactions(txns) {
     if (t.direction === 'debit') {
       out.spendMinor += inr;
       out.spendCount += 1;
+      const category = String(t.category || 'UNCATEGORISED').trim() || 'UNCATEGORISED';
+      const row = categories.get(category) || { category, count: 0, minor: 0 };
+      row.count += 1;
+      row.minor += inr;
+      categories.set(category, row);
     } else {
       out.incomeMinor += inr;
       out.incomeCount += 1;
@@ -201,6 +208,8 @@ function explainTransactions(txns) {
       }
     }
   }
+  out.spendCategories = [...categories.values()]
+    .sort((a, b) => b.minor - a.minor || a.category.localeCompare(b.category));
   return out;
 }
 

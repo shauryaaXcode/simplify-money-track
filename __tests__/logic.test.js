@@ -84,7 +84,7 @@ test('Why this total explains inclusions and exclusions exactly', () => {
     L.normalize(modern({ id: 'refund', direction: 'credit', category: 'REFUND', amount_minor: 2500 })),
     L.normalize(modern({ id: 'own', category: 'TRANSFER', amount_minor: 70000 })),
     L.normalize(modern({ id: 'pending', status: 'PENDING', amount_minor: 3000 })),
-    L.normalize(modern({ id: 'usd', currency: 'USD', amount_minor: 1000, fx: { inr_minor: 86661 } })),
+    L.normalize(modern({ id: 'usd', category: 'SUBSCRIPTIONS', currency: 'USD', amount_minor: 1000, fx: { inr_minor: 86661 } })),
     L.normalize(modern({ id: 'nofx', currency: 'USD', amount_minor: 1000 })),
   ];
   const why = L.explainTransactions(rows);
@@ -97,4 +97,12 @@ test('Why this total explains inclusions and exclusions exactly', () => {
   assert.strictEqual(why.foreignCount, 1);
   assert.strictEqual(why.missingFxCount, 1);
   assert.strictEqual(why.refundMinor, 2500);
+  assert.deepStrictEqual(why.spendCategories, [
+    { category: 'SUBSCRIPTIONS', count: 1, minor: 86661 },
+    { category: 'FOOD', count: 1, minor: 10000 },
+  ]);
+  assert.strictEqual(
+    why.spendCategories.reduce((sum, row) => sum + row.minor, 0),
+    why.spendMinor,
+  );
 });

@@ -181,6 +181,30 @@ export default function App() {
               Spent {formatINR(explanation.spendMinor)} from {explanation.spendCount} posted debit{explanation.spendCount === 1 ? '' : 's'}.
               Earned {formatINR(explanation.incomeMinor)} from {explanation.incomeCount} posted credit{explanation.incomeCount === 1 ? '' : 's'}.
             </Text>
+            <Text style={styles.explainSection} accessibilityRole="header">Where the spend went</Text>
+            {explanation.spendCategories.length ? explanation.spendCategories.slice(0, 5).map((row: any) => {
+              const label = row.category.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c: string) => c.toUpperCase());
+              const share = explanation.spendMinor ? (row.minor / explanation.spendMinor) * 100 : 0;
+              const value = `${formatINR(row.minor)} · ${share.toFixed(1)}% · ${row.count} transaction${row.count === 1 ? '' : 's'}`;
+              return (
+                <View key={row.category} style={styles.detailRow} accessible accessibilityLabel={`${label}: ${value}`}>
+                  <Text style={styles.detailKey}>{label}</Text><Text style={{ flex: 1 }}>{value}</Text>
+                </View>
+              );
+            }) : <Text style={styles.explainNote}>No posted spending in this view.</Text>}
+            {explanation.spendCategories.length > 5 ? (() => {
+              const rest = explanation.spendCategories.slice(5);
+              const minor = rest.reduce((sum: number, row: any) => sum + row.minor, 0);
+              const count = rest.reduce((sum: number, row: any) => sum + row.count, 0);
+              const share = explanation.spendMinor ? (minor / explanation.spendMinor) * 100 : 0;
+              const value = `${formatINR(minor)} · ${share.toFixed(1)}% · ${count} transactions`;
+              return (
+                <View style={styles.detailRow} accessible accessibilityLabel={`Other categories: ${value}`}>
+                  <Text style={styles.detailKey}>Other categories</Text><Text style={{ flex: 1 }}>{value}</Text>
+                </View>
+              );
+            })() : null}
+            <Text style={styles.explainSection} accessibilityRole="header">How the total was formed</Text>
             {[
               ['Included in Spent', `${explanation.spendCount} transactions · ${formatINR(explanation.spendMinor)}`],
               ['Included in Earned', `${explanation.incomeCount} transactions · ${formatINR(explanation.incomeMinor)}`],
@@ -236,5 +260,6 @@ const styles = StyleSheet.create({
   explainContent: { paddingBottom: 48 },
   explainMonth: { color: '#075e57', fontSize: 17, fontWeight: '700', marginTop: 6 },
   explainIntro: { fontSize: 16, lineHeight: 23, marginVertical: 16 },
+  explainSection: { fontSize: 17, fontWeight: '700', marginTop: 18, marginBottom: 4 },
   explainNote: { color: '#555', lineHeight: 21, marginTop: 18 },
 });
