@@ -8,6 +8,9 @@
     "android": "expo start --android",
     "test": "node --test __tests__/*.test.js",
     "verify": "node scripts/verify-sync.js",
+    "benchmark": "node scripts/benchmark.js",
+    "demo": "node scripts/demo.js",
+    "build:android": "eas build --platform android --profile preview",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -9,11 +9,20 @@ const monthLabelFmt = new Intl.DateTimeFormat('en-IN', { timeZone: IST, month: '
 /** "2026-10" for a timestamp, in India time — not UTC. A txn at 00:30 IST
  *  on 1 Nov is still 31 Oct in UTC; slicing the ISO string puts it in the
  *  wrong month. */
+const monthKeyCache = new Map();
 function monthKeyIST(ts) {
-  const parts = monthFmt.formatToParts(new Date(ts));
-  const y = parts.find((p) => p.type === 'year').value;
-  const m = parts.find((p) => p.type === 'month').value;
-  return `${y}-${m}`;
+  // Intl formatting is the expensive part when grouping thousands of rows.
+  // Cache by IST calendar day (UTC+5:30); the month cannot change within it.
+  const istDay = Math.floor((ts + 19800000) / 86400000);
+  let key = monthKeyCache.get(istDay);
+  if (!key) {
+    const parts = monthFmt.formatToParts(new Date(ts));
+    const y = parts.find((p) => p.type === 'year').value;
+    const m = parts.find((p) => p.type === 'month').value;
+    key = `${y}-${m}`;
+    monthKeyCache.set(istDay, key);
+  }
+  return key;
 }
 function monthLabel(key) {
   const [y, m] = key.split('-').map(Number);

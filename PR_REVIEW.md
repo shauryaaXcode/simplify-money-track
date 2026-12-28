@@ -58,4 +58,25 @@ hiccup. Comments most-important first; "Block" = must fix before merge.
     exactly what unit tests catch cheaply. Add tests around IST month
     boundaries, transfer exclusion, and duplicate pages before this grows.
 
-None of these problems exist in my implementation — see README decision log.
+## Check against my implementation
+
+I checked each comment against my own app rather than assuming I had avoided
+the same traps:
+
+- Errors keep saved data visible; full sync only replaces the cache after all
+  pages and changes succeed.
+- Rows dedupe by id with latest `updated_at` winning; racing syncs share one
+  in-flight writer.
+- Both API record shapes normalise at the boundary; `/changes`, tombstones,
+  pending-to-posted updates and 410 token expiry are handled.
+- Months group in Asia/Kolkata; money sums integer paise and formats `en-IN`;
+  own transfers and pending rows are excluded from totals; USD uses supplied
+  INR FX values.
+- HTTP status is checked, transient failures retry with backoff/Retry-After,
+  and definitive 4xx responses are not retried.
+- List keys are transaction ids, rows/sections are memoised, and the list is
+  virtualised with windowing.
+- Offline persistence, search, transaction detail and configurable API URL are
+  implemented.
+- 19 Node tests cover the risky logic, including torn cache writes, racing
+  syncs, expired tokens and failure halfway through full sync.

@@ -1,23 +1,28 @@
 # Simplify Money — Track (Frontend Engineer Intern assignment)
 
 Month-by-month transaction history across all accounts: search, transaction
-detail, offline-first with incremental sync. Built with Expo (React Native).
+detail, offline-first incremental sync, and an auditable “Why this total?”
+breakdown for every month. Built with Expo (React Native).
 
 ## Run it (under 5 minutes)
 
-```bash
-# 1. Start the mock API (separate terminal, from the mock repo)
-node server.js            # http://0.0.0.0:4010
+Clone the mock API beside this repo, then one command starts both:
 
-# 2. This app
+```bash
 npm install
-npm start                 # scan QR with Expo Go, or press "a" for Android emulator
+npm run demo              # mock API on :4010 + Expo; scan QR or press "a"
 ```
 
+Expected layout: `track-api-mock/` and `track-app/` as sibling folders.
+If you prefer separate terminals: `node ../track-api-mock/server.js`, then
+`npm start`.
+
 - Android emulator reaches the API at `10.0.2.2:4010` automatically.
-- Real phone on same Wi-Fi: `EXPO_PUBLIC_API_URL=http://<your-lan-ip>:4010 npm start`
+- Real phone on same Wi-Fi: `EXPO_PUBLIC_API_URL=http://<your-lan-ip>:4010 npm run demo`
 - Tests: `npm test` · Typecheck: `npm run typecheck`
 - Verify numbers against the checkpoint (server running): `npm run verify`
+- Logic benchmark: `npm run benchmark`
+- Android APK profile: `npm run build:android` (EAS preview profile)
 
 ## How it works
 
@@ -26,7 +31,12 @@ token), persists everything to AsyncStorage, and renders from cache on later
 launches before refreshing incrementally with the stored `sync_token`.
 Pull-to-refresh runs the same incremental sync. Search filters merchant /
 category / amount. Tapping a row opens full detail. Own-account transfers are
-labelled and excluded from spent/earned.
+labelled and excluded from spent/earned. A month rail jumps across the full
+history without hard scrolling, and every month header has a **Why?** button:
+it shows included debits/credits, refunds, excluded own transfers, pending
+rows, foreign-currency handling, missing-FX exclusions, and last-sync time.
+That came directly from my Task 1 teardown — in the real app I could see
+numbers and states, but not always why they were what they were.
 
 ## Decision log
 
@@ -64,10 +74,14 @@ labelled and excluded from spent/earned.
    swaps it in after every page + changes succeed; errors show a banner over
    saved data. The API randomly 500s/429s/503s, so retry with backoff is
    part of sync, not an afterthought. 410 `sync_token_expired` → full resync.
-10. **Pure logic in `src/lib/logic.js`, UI thin.** Normalisation, dedupe,
-    grouping, totals and search have no RN imports, so Node's test runner
-    covers them without Jest config. 10 tests, all aimed at real breakage
-    (IST boundary, duplicate pages, tombstones, stale updates, fx).
+   Persistence is two-slot and checksummed: a kill during the newest cache
+   write leaves the previous complete cache readable. Racing sync calls share
+   one in-flight operation instead of competing as writers.
+10. **Pure logic, thin UI.** Normalisation, dedupe, grouping, totals, search,
+    storage envelopes and the sync engine have no RN imports, so Node's test
+    runner covers them without Jest config. 19 tests, all aimed at real
+    breakage (IST boundary, duplicate pages, tombstones, stale updates, fx,
+    torn cache writes, expired tokens, racing syncs, mid-sync failure).
 
 ## What the data made me decide
 
@@ -86,6 +100,47 @@ labelled and excluded from spent/earned.
 - **The server is flaky on purpose** (500/429/503 + latency). Sync retries,
   shows progress, and the list is usable from cache while it works.
 
+## Stretch work
+
+### Sync that holds up
+- Concurrent sync calls return the same in-flight promise; there is one writer.
+- A 410 expired token falls back to full sync while the old cache stays visible.
+- A failure halfway through full sync saves nothing over the visible cache.
+- Cache writes alternate between two checksummed slots. If the app is killed
+  during the newest write, launch validation rejects that torn slot and uses
+  the previous complete generation.
+- These cases are unit tests, not just claims: `__tests__/sync.test.js` and
+  `__tests__/storage.test.js`.
+
+### Performance
+The list is virtualised (`SectionList`, memoised rows, stable callbacks,
+windowing). I also measured the pure grouping/search work with
+`npm run benchmark` (deterministic generated rows, median of 15 runs):
+
+| Rows | Work | Before | After |
+|---:|---|---:|---:|
+| 4,686 | group + totals + sort | 28.07 ms | 2.02 ms |
+| 50,000 | group + totals + sort | 320.77 ms | 29.72 ms |
+| 4,686 | merchant search | — | 0.66 ms |
+
+The change was caching the IST month key by calendar day instead of running
+`Intl.DateTimeFormat.formatToParts` for every transaction. These are JS logic
+numbers from my development machine, not Android FPS; device scroll/FPS still
+needs the real-phone walkthrough, so I am not pretending otherwise.
+
+### Accessibility
+Rows expose merchant, direction, amount, date, account, category, own-transfer
+and pending status to TalkBack/VoiceOver, with a detail hint. Search, month
+jump chips, Why? buttons, modal close buttons and month headings have labels/
+roles; sync and error text use live regions; interactive targets are at least
+44–56 pt high. A full TalkBack-only pass on a real Android phone is still in
+the unfinished list.
+
+### Something you didn't ask for: “Why this total?”
+Finance numbers need receipts. The Why? sheet reconciles the exact displayed
+total and names every exclusion. It also turns hidden-data surprises into
+visible product behaviour instead of silent arithmetic.
+
 ## AI disclosure
 
 I used Muse (Meta AI, "Jarvis") heavily: exploring the mock data, writing
@@ -96,14 +151,49 @@ running the sync against `checkpoint.json` (all 13 months match, count 4,686).
 One concrete case where the AI was wrong: its first `package.json` omitted
 `expo-asset` (and `babel-preset-expo`), so `expo export` failed with
 "The required package `expo-asset` cannot be found" even though the code
-typechecked. I caught it by actually bundling for Android, added the missing
-packages via `expo install`, and re-ran the export successfully. Lesson I
-kept: typecheck passing ≠ app runs — always bundle.
+typechecked.
+
+AI version (relevant dependencies):
+
+```json
+"dependencies": {
+  "@react-native-async-storage/async-storage": "1.24.0",
+  "expo": "~52.0.0",
+  "expo-status-bar": "~2.0.0",
+  "react": "18.3.1",
+  "react-native": "0.76.5"
+}
+```
+
+Corrected version after bundling exposed the failure:
+
+```json
+"dependencies": {
+  "@react-native-async-storage/async-storage": "1.24.0",
+  "expo": "~52.0.0",
+  "expo-asset": "~11.0.5",
+  "expo-status-bar": "~2.0.0",
+  "react": "18.3.1",
+  "react-native": "0.76.5"
+},
+"devDependencies": {
+  "babel-preset-expo": "~12.0.0"
+}
+```
+
+Difference: the corrected version actually bundles for Android; the AI version
+only typechecked. Lesson I kept: typecheck passing ≠ app runs — always bundle.
 
 ## Unfinished / honest list
 
-- No APK/EAS build or walkthrough video yet (recording on a real phone).
-- Task 0 one-pager and Task 1 teardown are separate documents, in progress.
-- Search is substring-only; no date/account filters.
-- Accessibility pass (TalkBack) not done beyond row labels.
-- AsyncStorage blob will need SQLite if history grows well beyond ~5k rows.
+- No installable APK/Expo link or walkthrough video yet; both need the
+  real-phone pass. EAS preview config is present, but I have not claimed a
+  build I have not produced.
+- Task 0 one-pager is a separate submission document and is not finished yet.
+  Task 1 teardown is finished as a separate 2-page PDF.
+- Search is substring-only; no date/account filter controls yet.
+- Accessibility labels/live regions/target sizes are implemented, but a full
+  TalkBack-only pass on a real Android phone is still pending.
+- Android scroll FPS on a mid-range phone is not measured yet; the benchmark
+  above is JS logic timing only.
+- AsyncStorage JSON will need SQLite if history grows well beyond ~5k rows.
