@@ -152,10 +152,15 @@ export default function App() {
             </Pressable>
             <Text style={styles.detailMerchant} accessibilityRole="header">{selected.merchant}</Text>
             <Text style={[styles.detailAmount, selected.direction === 'credit' ? styles.credit : styles.debit]}>
-              {selected.direction === 'credit' ? '+' : '-'}{formatINR(selected.inrMinor ?? selected.amountMinor)}
+              {selected.direction === 'credit' ? '+' : '-'}
+              {selected.inrMinor != null
+                ? formatINR(selected.inrMinor)
+                : formatForeign(selected.amountMinor, selected.currency)}
             </Text>
-            {selected.currency !== 'INR' && (
+            {selected.currency !== 'INR' && selected.inrMinor != null && (
               <Text style={styles.sub}>Original: {formatForeign(selected.amountMinor, selected.currency)}</Text>)}
+            {selected.inrMinor == null && (
+              <Text style={styles.sub}>INR value unavailable, so this transaction is excluded from totals rather than converted with an invented rate.</Text>)}
             {[
               ['Date', `${formatDayIST(selected.ts)}, ${formatTimeIST(selected.ts)} IST`],
               ['Account', accountById.get(selected.accountId)?.nickname || selected.accountId],
