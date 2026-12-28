@@ -33,7 +33,7 @@ npm install
 npm run demo              # mock API on :4010 + Expo; scan QR or press "a"
 ```
 
-Expected layout: `track-api-mock/` and `track-app/` as sibling folders.
+Expected layout: `track-api-mock/` and this repo (`simplify-money-track/`) as sibling folders.
 If you prefer separate terminals: `node ../track-api-mock/server.js`, then
 `npm start`.
 
@@ -209,3 +209,6 @@ only typechecked. Lesson I kept: typecheck passing ≠ app runs — always bundl
   they have not yet had a full TalkBack-only pass on a real Android phone.
 - The benchmark above measures JS logic timing, not Android scroll FPS.
 - AsyncStorage JSON will need SQLite if history grows well beyond ~5k rows.
+- The Android preview build allows cleartext HTTP only so it can reach the
+  local mock API on a LAN address; a production build should use HTTPS and
+  remove that exception.
