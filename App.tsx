@@ -77,7 +77,7 @@ export default function App() {
   );
   const jumpToMonth = useCallback((sectionIndex: number) => {
     pendingJumpRef.current = sectionIndex;
-    listRef.current?.scrollToLocation({ sectionIndex, itemIndex: 0, viewOffset: 0, animated: false });
+    listRef.current?.scrollToLocation({ sectionIndex, itemIndex: 0, viewOffset: SECTION_HEADER_HEIGHT, animated: false });
   }, []);
   const getItemLayout = useCallback((data: any, index: number) => {
     let offset = 0;
@@ -158,7 +158,7 @@ export default function App() {
             const sectionIndex = pendingJumpRef.current;
             (listRef.current as any)?.scrollToOffset({ offset: index * averageItemLength, animated: false });
             if (sectionIndex != null) {
-              setTimeout(() => listRef.current?.scrollToLocation({ sectionIndex, itemIndex: 0, animated: false }), 100);
+              setTimeout(() => listRef.current?.scrollToLocation({ sectionIndex, itemIndex: 0, viewOffset: SECTION_HEADER_HEIGHT, animated: false }), 100);
             }
           }}
           stickySectionHeadersEnabled
